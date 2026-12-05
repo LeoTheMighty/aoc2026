@@ -1,74 +1,63 @@
-use std::{collections::HashMap, fs};
+use core::error;
+use std::{collections::HashMap, fs, panic};
 
 fn main() {
     // travels along the rainbow
     // because you start on r
-    let path = "oygbvr";
-    let mut next_path = path.to_owned();
+    let eligible_colors = vec!['r', 'o', 'y', 'g', 'b', 'v'];
 
-    let file_path = "./src/day2/input.txt";
-    let program = fs::read_to_string(file_path).expect("Should have read file");
-    println!("{}", program);
-    let mut program_list: Vec<char> = program.chars().collect();
-    let mut program_hashmap: HashMap<char, u16> = HashMap::new();
+    let file_path = "./src/day4/input.txt";
+    let mut program = fs::read_to_string(file_path).expect("Should have read file");
+    program = program.replace("\n", "");
+    let lines = program.split("\n");
 
-    // remove newline lol
-    program_list.pop();
-
-    println!("{:?}", program_list);
-    for c in program_list.clone() {
-        if !program_hashmap.contains_key(&c) {
-            program_hashmap.insert(c, 0);
+    let mut total_instructions = 0;
+    for line in lines {
+        if line == "" {
+            continue;
         }
+        println!("{}", line);
 
-        program_hashmap.entry(c).and_modify(|e| *e += 1);
-    }
-
-    let mut distance = 0;
-    while program_hashmap.len() > 0 {
-        let mut try_to_go_here: char;
+        // Will be a barcode like ??y?b?g
+        // to find the least number for a repeating sequence
+        // For N we can have a list [?, ?, ?, ...]
+        // Everytime we go through we put one onto the list
+        // If there is a conflict we go to N + 1
+        let mut instruction_length = 1;
         loop {
-            try_to_go_here = next_path.pop().expect("Next path was empty");
+            // init with ?'s
+            let mut instructions = vec![];
+            for _ in 0..instruction_length {
+                instructions.push('?');
+            }
 
-            if program_hashmap.contains_key(&try_to_go_here) {
-                program_hashmap
-                    .entry(try_to_go_here)
-                    .and_modify(|e| *e -= 1);
-                if program_hashmap[&try_to_go_here] == 0 {
-                    program_hashmap.remove(&try_to_go_here);
+            let mut failed = false;
+            for (i, char) in line.chars().into_iter().enumerate() {
+                // Keep looping through
+                let instruction_index = i % instruction_length;
+                let instruction = instructions[instruction_index];
+                if char != '?' {
+                    if instruction != '?' && char != instruction {
+                        println!("{:?}", instructions);
+                        failed = true;
+                        break;
+                    } else {
+                        instructions[instruction_index] = char;
+                    }
                 }
-                distance += (next_path.len() + 1);
+            }
+
+            if failed {
+                instruction_length += 1;
+                if instruction_length > line.len() {
+                    panic!("too long");
+                }
+            } else {
+                total_instructions += instruction_length;
                 break;
             }
         }
-
-        let split_index = path
-            .rfind(try_to_go_here)
-            .expect("Couldn't find char in path");
-        let (first_part, second_part): (&str, &str) = path.split_at(split_index + 1);
-        let mut new_path = second_part.to_owned();
-        new_path.push_str(first_part);
-        next_path = new_path;
-        println!("new path: \"{:?}\"", next_path.clone());
     }
 
-    // part 1
-    //     for waypoint in program_list {
-    //         // find where the next char
-    //         let split_index = next_path.find(waypoint).expect("Char not in here??");
-    //
-    //         println!("split index = {}", split_index);
-    //
-    //         // How far the next one is
-    //         distance += split_index + 1;
-    //
-    //         // then make roygbv -> oygbvr or ygbvro
-    //         let (first_part, second_part): (&str, &str) = next_path.split_at(split_index + 1);
-    //         let mut new_path = second_part.to_owned();
-    //         new_path.push_str(first_part);
-    //         next_path = new_path;
-    //         println!("new path: \"{:?}\"", next_path.clone());
-    //     }
-
-    println!("{}", distance);
+    println!("{}", total_instructions);
 }
