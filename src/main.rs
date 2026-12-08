@@ -364,6 +364,52 @@ fn main() {
         light_grid[x][y] = entry.0.clone();
     }
 
+    let mut light_coordinate_map: HashMap<String, (usize, usize)> = HashMap::new();
+    for i in 0..light_grid.len() {
+        let row = light_grid[i].clone();
+        for j in 0..row.len() {
+            light_coordinate_map.insert(row[j].clone(), (i, j));
+        }
+    }
+
+    println!("{:?}", light_grid);
+
+    // Real coordinates
+    let id_1_coordinates = (47, 30);
+    let id_2_coordinates = (29, 59);
+    let id_3_coordinates = (56, 35);
+    let id_to_find = "2026".to_string();
+
+    // Test coordinates
+    // let id_1_coordinates = (11, 20);
+    // let id_2_coordinates = (10, 22);
+    // let id_3_coordinates = (12, 20);
+    // let id_to_find = "7".to_string();
+
+    // Our coordinates
+    let from_id_1_coordinates = light_coordinate_map.get("1").expect("Exists");
+    let from_id_2_coordinates = light_coordinate_map.get("2").expect("Exists");
+    let from_id_3_coordinates = light_coordinate_map.get("3").expect("Exists");
+    let from_id_to_find_coordinates = light_coordinate_map.get(&id_to_find).expect("Exists");
+
+    // Need to rotate, flip and transform coordinate system to find the ID's new coordinates
+    println!(
+        "From 1: {:?} 2: {:?} 3: {:?}",
+        from_id_1_coordinates, from_id_2_coordinates, from_id_3_coordinates
+    );
+    println!(
+        "To 1: {:?} 2: {:?} 3: {:?}",
+        id_1_coordinates, id_2_coordinates, id_3_coordinates
+    );
+    println!(
+        "From {} {:?}, To ???",
+        id_to_find, from_id_to_find_coordinates,
+    );
+
+    // https://matherama.com/tutorials/chapter-07-coordinate-geometry-fundamentals/06-transformation-of-axes/
+    // Going to try to use this
+    //
+
     // let mut row = vec![corner.clone(), row_neighbor.clone()];
     // let mut next_row = vec![next_corner.clone()];
     // let mut previous = corner.clone();
@@ -491,8 +537,6 @@ fn main() {
     //
     //         i += 1;
     // }
-
-    println!("{:?}", light_grid);
 
     //     let next_corner_optional: Option<String> = Option::Some(next_corner);
     //     while next_corner_optional.is_some() {
