@@ -1,123 +1,272 @@
-use std::{collections::HashSet, fs, panic};
+use std::{collections::HashMap, collections::HashSet, fs, panic};
 
-// fn oct(num: i32) -> i32 {
-//     // octal representaion is
-// }
+#[derive(Debug, Clone)]
+struct Light {
+    id: String,
+    neighbors: Vec<String>,
+}
 
 fn main() {
-    let button_presses = 3;
-    let file_path = "./src/day5/input.txt";
+    let file_path = "./src/day6/input.test.txt";
     let mut program = fs::read_to_string(file_path).expect("Should have read file");
     // remove \n lol
     program.pop();
-    let buttons = program.split(" ");
+    let light_strings = program.split("\n");
 
-    let mut parsed_buttons: Vec<(&str, i32, i32)> = vec![];
-    for button in buttons {
-        // Remove brackets
-        if button == "" {
-            continue;
-        }
-        println!("{}", button);
+    // Find a random 2-neighbor light (a corner) Choose random one, set aside other
+    // Traverse across 3-neighbor lights (edge) until you get to another corner
+    // Keep track of the middle node here (N / 2)th node
+    // Remove these nodes.
+    // Repeat (N / 2) times.
+    // Then "middle_node" should have the ID you're looking for.
+    //
 
-        let just_button: &str = &button[1..button.len() - 1];
-        if just_button.starts_with("*") {
-            let parts: Vec<&str> = just_button.split("*").collect();
-            // first part should be empty
-            let num: i32 = parts[1].parse().expect("Was not a number");
-            parsed_buttons.push(("*", num, 0));
-        } else if just_button.starts_with("/") {
-            let parts: Vec<&str> = just_button.split("/").collect();
-            // first part should be empty
-            println!("{:?}", parts);
-            let num: i32 = parts[1].parse().expect("Was not a number");
-            parsed_buttons.push(("/", num, 0));
-        } else if just_button.starts_with("oct") {
-            parsed_buttons.push(("oct", 0, 0));
-        } else if just_button.starts_with("bksp") {
-            parsed_buttons.push(("bksp", 0, 0));
-        } else if just_button.contains("->") {
-            let parts: Vec<&str> = just_button.split("->").collect();
-            let num1: i32 = parts[0].parse().expect("Was not a number");
-            let num2: i32 = parts[1].parse().expect("Was not a number");
-            parsed_buttons.push(("->", num1, num2));
+    fn insert_or_update_light(
+        id: String,
+        known_neighbors: Vec<String>,
+        light_map: &mut HashMap<String, Light>,
+    ) {
+        if light_map.contains_key(&id) {
+            light_map
+                .entry(id)
+                .and_modify(|light| light.neighbors.extend(known_neighbors));
         } else {
-            let num: i32 = just_button.parse().expect("Was not a number");
-            parsed_buttons.push(("+", num, 0));
+            light_map.insert(
+                id.clone(),
+                Light {
+                    id: id,
+                    neighbors: known_neighbors,
+                },
+            );
         }
     }
 
-    println!("{:?}", parsed_buttons);
-    const LIMIT: i32 = 9999;
-    fn button_results(
-        current_value: i32,
-        buttons: &Vec<(&str, i32, i32)>,
-        visited: &mut HashSet<i32>,
-    ) -> HashSet<i32> {
-        let mut set = HashSet::new();
-        if visited.contains(&current_value) {
-            set.insert(current_value);
-            return set;
-        }
-        visited.insert(current_value);
+    fn remove_light(id: String, light_map: &mut HashMap<String, Light>) {
+        let neighbors = light_map.get(&id).expect("id invalid").neighbors.clone();
 
-        for button in buttons {
-            let mut value = current_value;
-            if button.0 == "+" {
-                let mut repr = value.to_string();
-                repr.push_str(&button.1.to_string());
-                value = repr.parse().expect("Append failed");
-            } else if button.0 == "*" {
-                value = current_value * button.1;
-            } else if button.0 == "/" {
-                value = current_value / button.1;
-            } else if button.0 == "oct" {
-                let mut repr = String::new();
-                while value > 0 {
-                    let remainder = value % 8;
-                    value = value / 8;
-                    repr = remainder.to_string() + repr.as_str();
+        for neighbor in neighbors {
+            light_map
+                .entry(neighbor)
+                .and_modify(|light| light.neighbors.retain(|x| !x.eq(&id)));
+        }
+
+        light_map.remove(&id);
+    }
+
+    fn get_layer(light_map: &HashMap<String, Light>) -> Vec<String> {
+        let mut layer: Vec<String> = vec![];
+        for node in light_map {
+            if node.1.neighbors.len() < 4 {
+                layer.push(node.0.to_string());
+            }
+        }
+
+        return layer;
+    }
+
+    fn remove_layer(light_map: &mut HashMap<String, Light>) {
+        let layer = get_layer(&light_map);
+        for id in layer {
+            remove_light(id, light_map);
+        }
+    }
+
+    fn remove_row(row: Vec<String>, light_map: &mut HashMap<String, Light>) {
+        println!("Removing row: {:?}", row);
+        for id in row {
+            remove_light(id, light_map);
+        }
+    }
+
+    let mut light_map: HashMap<String, Light> = HashMap::new();
+    for string in light_strings {
+        let parts: Vec<&str> = string.split("-").collect();
+        let id = parts[0].to_string();
+        let mut neighbors: Vec<String> = vec![];
+        parts[1]
+            .split(",")
+            .for_each(|n| neighbors.push(n.to_string()));
+        insert_or_update_light(id.clone(), neighbors.clone(), &mut light_map);
+
+        for neighbor in neighbors {
+            insert_or_update_light(neighbor, vec![id.clone()], &mut light_map);
+        }
+    }
+
+    println!("{}", light_map.len());
+
+    fn random_corner_and_neighbors(light_map: &HashMap<String, Light>) -> (String, String, String) {
+        for entry in light_map {
+            if entry.1.neighbors.len() == 2 {
+                let n1 = entry.1.neighbors[0].to_string();
+                let n2 = entry.1.neighbors[1].to_string();
+                return (entry.0.to_string(), n1, n2);
+            }
+        }
+
+        panic!("No corner??");
+    }
+
+    fn num_neighbors(id: String, light_map: &HashMap<String, Light>) -> usize {
+        return light_map
+            .get(&id)
+            .expect("Failed to get num neighbors")
+            .neighbors
+            .len();
+    }
+
+    let mut light_grid: Vec<Vec<String>> = vec![];
+
+    // Find random 2 node
+    let (corner, row_neighbor, next_corner) = random_corner_and_neighbors(&light_map);
+    let mut row = vec![corner.clone(), row_neighbor.clone()];
+    let mut next_row = vec![next_corner.clone()];
+    let mut previous = corner.clone();
+    let mut current = row_neighbor.clone();
+
+    loop {
+        println!(
+            "Starting row: {:?}, next_row: {:?}, current: {:?}",
+            row, next_row, current
+        );
+        // Builds row and next_row
+        // Assumes corner, corner_neighbor and next_corner as in the row and next_row
+        // and Current is next to the corner
+        loop {
+            let light = light_map.get(&current.to_string()).expect("invalid id");
+            let mut opposite_corner_previous_option: Option<String> = None;
+            let mut opposite_corner_option: Option<String> = None;
+            for neighbor in light.neighbors.clone() {
+                if neighbor == previous {
+                    continue;
                 }
-                if repr == "" {
-                    value = 0;
-                } else {
-                    value = repr.parse().expect("Octal repr failed");
+
+                let num = num_neighbors(neighbor.clone(), &light_map);
+
+                // As we collect the grid, if we see 2, it's the opposite corner
+                // We will do this last for any ordering isues
+                if num == 2 {
+                    println!("Found opposite corner: {}", neighbor);
+                    opposite_corner_previous_option = Option::Some(light.id.clone());
+                    opposite_corner_option = Option::Some(neighbor.clone());
                 }
-            } else if button.0 == "bksp" {
-                let mut repr = value.to_string();
-                repr.pop();
-                if repr == "" {
-                    value = 0;
-                } else {
-                    value = repr.parse().expect("BKSP failed");
+
+                // As we collect, we see a 3, it's the same edge, add it then it becomes next
+                if num == 3 {
+                    println!("Found edge: {}", neighbor);
+                    row.push(neighbor.clone());
+                    current = neighbor.clone();
                 }
-            } else if button.0 == "->" {
-                let mut repr = value.to_string();
-                repr = repr.replace(&button.1.to_string(), &button.2.to_string());
-                value = repr.parse().expect("-> operation failed");
+
+                // As we collect, we see a 4, it's the next row
+                if num == 4 {
+                    println!("Found middle: {}", neighbor);
+                    next_row.push(neighbor.clone());
+                }
             }
 
-            if value > LIMIT {
-                // This means the button does nothing
-                value = current_value;
-            }
+            previous = light.id.clone();
 
-            set.extend(&button_results(value, &buttons, visited));
+            if opposite_corner_option.is_some() {
+                let opposite_corner = opposite_corner_option.expect("Exists");
+                let opposite_corner_previous = opposite_corner_previous_option.expect("Exists");
+                row.push(opposite_corner.clone());
+
+                // Importantly, we need to fetch the other neighbor to fill up the "next_row"
+                let opposite_corner_light = light_map
+                    .get(&opposite_corner)
+                    .expect("opposite corner does not exist");
+                for corner_neighbor in opposite_corner_light.neighbors.clone() {
+                    if corner_neighbor != opposite_corner_previous {
+                        next_row.push(corner_neighbor.clone());
+                    }
+                }
+
+                break;
+            }
         }
 
-        return set;
+        light_grid.push(row.clone());
+
+        println!("Normal remove row");
+        remove_row(row, &mut light_map);
+
+        // New corner
+        current = next_row[0].clone();
+        let current_neighbor = next_row[1].clone();
+        let corner_light = light_map.get(&current).expect("Next corner invalid id");
+        let mut next_row_current: Option<String> = Option::None;
+        for neighbor in corner_light.neighbors.clone() {
+            if neighbor != current {
+                next_row_current = Option::Some(neighbor);
+            }
+        }
+
+        // This means we're done.
+        if num_neighbors(
+            next_row_current.clone().expect("always should exist"),
+            &light_map,
+        ) == 2
+        {
+            light_grid.push(next_row);
+            break;
+        }
+
+        // Otherwise construct row and next_row
+        row = vec![current.clone(), current_neighbor.clone()];
+        next_row = vec![next_row_current.expect("next row exists")];
+        current = current_neighbor;
     }
 
-    let mut visited = HashSet::new();
-    let results = button_results(0, &parsed_buttons, &mut visited);
-    println!("{:?}", results);
+    println!("{:?}", light_grid);
 
-    let mut sum = 0;
-    for result in results {
-        sum += result;
-    }
+    //     let next_corner_optional: Option<String> = Option::Some(next_corner);
+    //     while next_corner_optional.is_some() {
+    //         let mut current = next_corner_optional.expect("Next corner");
+    //
+    //         let corner = light_map
+    //             .get(&next_corner_optional)
+    //             .expect("Invalid next corner");
+    //
+    //         let mut row = vec![current];
+    //         // loop {
+    //         // Build row
+    //         // }
+    //         light_grid.push(row);
+    //     }
 
-    println!("{}", sum);
+    // Fill first row
+    //     let mut current = corner;
+    //
+    //     loop {
+    //         let light = light_map.get(&current).expect("invalid id");
+    //         for neighbor in light.neighbors {
+    //             let num = num_neighbors(neighbor, &light_map);
+    //             if num == 2 {
+    //                 visited.insert(neighbor.clone());
+    //                 next_row.push(neighbor.clone());
+    //                 break;
+    //             }
+    //             if num == 3 {
+    //                 current = neighbor.clone();
+    //             }
+    //         }
+    //
+    //         visited.insert(current.clone());
+    //         next_row.push(current.clone());
+    //     }
+
+    // while light_map.len() > 1 {
+    //     remove_layer(&mut light_map);
+    //     println!("{}", light_map.len());
+    // }
+
+    // let mut center_iVd: String = "None".to_string();
+    // for entry in light_map {
+    //     center_id = entry.0.to_string();
+    // }
+
+    // println!("{:?}", center_id);
 
     // breadth first search through all of the combinations of buttons pressed
     //
