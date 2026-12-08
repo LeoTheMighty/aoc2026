@@ -115,138 +115,382 @@ fn main() {
             .len();
     }
 
-    let mut light_grid: Vec<Vec<String>> = vec![];
-
-    // Find random 2 node
-    let (corner, row_neighbor, next_corner) = random_corner_and_neighbors(&light_map);
-    let mut row = vec![corner.clone(), row_neighbor.clone()];
-    let mut next_row = vec![next_corner.clone()];
-    let mut previous = corner.clone();
-    let mut current = row_neighbor.clone();
+    fn fill_empty_grid(n: usize) -> Vec<Vec<String>> {
+        let mut grid = vec![];
+        for _ in 0..n {
+            let mut row = vec![];
+            for _ in 0..n {
+                row.push("".to_string());
+            }
+            grid.push(row);
+        }
+        return grid;
+    }
 
     let n = usize::isqrt(light_map.len());
-    let mut i = 0;
-    loop {
-        println!(
-            "Starting row: {:?}, next_row: {:?}, current: {:?}",
-            row, next_row, current
-        );
-        // Builds row and next_row
-        // Assumes corner, corner_neighbor and next_corner as in the row and next_row
-        // and Current is next to the corner
+    let mut light_grid: Vec<Vec<String>> = fill_empty_grid(n);
+
+    // Jesus new method now.
+    // Start at corner, and we take a whole layer off, but find the next corner
+    // x -> x -> x
+    // |         |
+    // x    O    x
+    // |
+    // x -> x
+
+    // Find random 2 node
+    let (mut corner, mut x_neighbor, mut y_neighbor) = random_corner_and_neighbors(&light_map);
+    // Start at the very corner
+    let (mut x, mut y) = (0, 0);
+
+    // We'll end at the very last one
+    while light_map.len() > 1 {
+        // First calculate the next corner
+        // Intersection of both neighbors but not the current corner
+        let x_neighbors = light_map
+            .get(&x_neighbor)
+            .expect("X neighbor exists")
+            .neighbors
+            .clone();
+        let y_neighbors = light_map
+            .get(&y_neighbor)
+            .expect("Y neighbor exists")
+            .neighbors
+            .clone();
+        let mut intersection = x_neighbors.clone();
+        intersection = intersection
+            .iter()
+            .filter(|v| y_neighbors.contains(&v) && **v != corner)
+            .filter_map(|v| Option::Some(v.clone()))
+            .collect();
+        if intersection.len() != 1 {
+            panic!("Failed to find next corner");
+        }
+        let next_corner = intersection[0].clone();
+
+        // Start to fill out grid
+        light_grid[x][y] = corner.clone();
+        light_grid[x + 1][y] = x_neighbor.clone();
+        light_grid[x][y + 1] = y_neighbor.clone();
+
+        // We will find next_x_neighbor and next_y_neighbor here
+        let mut next_x_neighbor: String = String::new();
+        let mut next_y_neighbor: String = String::new();
+
+        // X traverse
+        let mut current_x = x + 1;
+        let mut current_id = x_neighbor;
+        let mut previous_id = corner.clone();
+        let mut opposite_corner = String::new();
+        let mut opposite_corner_next = String::new();
         loop {
-            let light = light_map.get(&current.to_string()).expect("invalid id");
-            let mut opposite_corner_previous_option: Option<String> = None;
-            let mut opposite_corner_option: Option<String> = None;
-            for neighbor in light.neighbors.clone() {
-                if neighbor == previous {
-                    continue;
-                }
-
-                let num = num_neighbors(neighbor.clone(), &light_map);
-
-                // As we collect the grid, if we see 2, it's the opposite corner
-                // We will do this last for any ordering isues
-                if num == 2 {
-                    println!("Found opposite corner: {}", neighbor);
-                    opposite_corner_previous_option = Option::Some(light.id.clone());
-                    opposite_corner_option = Option::Some(neighbor.clone());
-                }
-
-                // As we collect, we see a 3, it's the same edge, add it then it becomes next
-                if num == 3 {
-                    println!("Found edge: {}", neighbor);
-                    row.push(neighbor.clone());
-                    current = neighbor.clone();
-                }
-
-                // As we collect, we see a 4, it's the next row
-                if num == 4 {
-                    println!("Found middle: {}", neighbor);
-                    next_row.push(neighbor.clone());
+            let current_light = light_map.get(&current_id).expect("Invalid ID");
+            let mut next_id = String::new();
+            for neighbor in current_light.neighbors.clone() {
+                if neighbor != previous_id {
+                    let num = num_neighbors(neighbor.clone(), &light_map);
+                    if num == 3 {
+                        // edge
+                        light_grid[current_x + 1][y] = neighbor.clone();
+                        next_id = neighbor;
+                    } else if num == 2 {
+                        // corner
+                        light_grid[current_x + 1][y] = neighbor.clone();
+                        opposite_corner = neighbor.clone();
+                        for ocn in light_map
+                            .get(&neighbor.clone())
+                            .expect("OCN")
+                            .neighbors
+                            .clone()
+                        {
+                            if ocn != current_id {
+                                opposite_corner_next = ocn.clone();
+                                light_grid[current_x + 1][y + 1] = ocn.clone();
+                            }
+                        }
+                        if opposite_corner_next == "" {
+                            panic!("Didn't find the OCN!!");
+                        }
+                    } else if next_x_neighbor == "" && num == 4 && neighbor.clone() != next_corner {
+                        // The first middle we see will be the x_neighbor
+                        next_x_neighbor = neighbor.clone();
+                    } else if num == 1 {
+                        panic!("Why would this ever happen");
+                    }
                 }
             }
 
-            previous = light.id.clone();
-
-            if opposite_corner_option.is_some() {
-                let opposite_corner = opposite_corner_option.expect("Exists");
-                let opposite_corner_previous = opposite_corner_previous_option.expect("Exists");
-                row.push(opposite_corner.clone());
-
-                // Importantly, we need to fetch the other neighbor to fill up the "next_row"
-                let opposite_corner_light = light_map
-                    .get(&opposite_corner)
-                    .expect("opposite corner does not exist");
-                for corner_neighbor in opposite_corner_light.neighbors.clone() {
-                    if corner_neighbor != opposite_corner_previous {
-                        next_row.push(corner_neighbor.clone());
-                    }
-                }
-
+            if opposite_corner != "" {
+                current_x += 1;
                 break;
             }
+
+            previous_id = current_id;
+            current_id = next_id;
+            current_x += 1;
         }
 
-        light_grid.push(row.clone());
-
-        println!("Normal remove row");
-        remove_row(row, &mut light_map);
-
-        // New corner
-        current = next_row[0].clone();
-        let current_neighbor = next_row[1].clone();
-        let corner_light = light_map.get(&current).expect("Next corner invalid id");
-        let mut next_row_current: Option<String> = Option::None;
-        for neighbor in corner_light.neighbors.clone() {
-            if neighbor != current_neighbor {
-                next_row_current = Option::Some(neighbor);
-            }
-        }
-
-        // This means we're at the second to last row.
-        println!(
-            "Checking second to last row status for {}",
-            next_row_current.clone().expect("exists")
-        );
-        if i == (n - 3) {
-            println!("Starting last row!");
-            light_grid.push(next_row.clone());
-            remove_row(next_row, &mut light_map);
-
-            // Then simply traverse the last row
-            let mut last_row: Vec<String> = vec![];
-            let mut current: Option<String> = next_row_current;
-            let mut previous: Option<String> = None;
-            while current.is_some() {
-                last_row.push(current.clone().expect("Exists"));
-                println!("Pushing {}", current.clone().expect("Existsin"));
-
-                let light = light_map
-                    .get(&current.clone().expect("Exists"))
-                    .expect("Should exist");
-                let mut next: Option<String> = Option::None;
-                for neighbor in light.neighbors.clone() {
-                    if previous.is_none() || neighbor != previous.clone().expect("Current exists") {
-                        next = Option::Some(neighbor);
+        // X corner traverse
+        // Start at current_x, y + 1
+        let mut current_y = y + 1;
+        previous_id = opposite_corner;
+        current_id = opposite_corner_next;
+        opposite_corner = String::new();
+        loop {
+            let current_light = light_map.get(&current_id).expect("Invalid ID");
+            let mut next_id = String::new();
+            for neighbor in current_light.neighbors.clone() {
+                if neighbor != previous_id {
+                    let num = num_neighbors(neighbor.clone(), &light_map);
+                    if num == 3 {
+                        // edge
+                        light_grid[current_x][current_y + 1] = neighbor.clone();
+                        next_id = neighbor.clone();
+                    } else if num == 2 {
+                        // corner
+                        light_grid[current_x][current_y + 1] = neighbor.clone();
+                        opposite_corner = neighbor.clone();
+                    } else if num == 1 {
+                        panic!("Why would this ever happen");
                     }
                 }
-
-                previous = current;
-                current = next;
             }
 
-            light_grid.push(last_row);
-            break;
+            if opposite_corner != "" {
+                break;
+            }
+
+            previous_id = current_id;
+            current_id = next_id;
+            current_y += 1;
         }
 
-        // Otherwise construct row and next_row
-        row = vec![current.clone(), current_neighbor.clone()];
-        next_row = vec![next_row_current.expect("next row exists")];
-        current = current_neighbor;
+        // Y traverse
+        current_y = y + 1;
+        current_id = y_neighbor;
+        previous_id = corner;
+        opposite_corner = String::new();
+        opposite_corner_next = String::new();
+        loop {
+            let current_light = light_map.get(&current_id).expect("Invalid ID");
+            let mut next_id = String::new();
+            for neighbor in current_light.neighbors.clone() {
+                if neighbor != previous_id {
+                    let num = num_neighbors(neighbor.clone(), &light_map);
+                    if num == 3 {
+                        // edge
+                        light_grid[x][current_y + 1] = neighbor.clone();
+                        next_id = neighbor.clone();
+                    } else if num == 2 {
+                        // corner
+                        light_grid[x][current_y + 1] = neighbor.clone();
+                        opposite_corner = neighbor.clone();
+                        for ocn in light_map.get(&neighbor).expect("OCN").neighbors.clone() {
+                            if ocn != current_id {
+                                opposite_corner_next = ocn.clone();
+                                light_grid[x + 1][current_y + 1] = ocn.clone();
+                            }
+                        }
+                        if opposite_corner_next == "" {
+                            panic!("Didn't find the OCN!!");
+                        }
+                    } else if next_y_neighbor == "" && num == 4 && neighbor != next_corner {
+                        // The first middle we see will be the y_neighbor
+                        next_y_neighbor = neighbor.clone();
+                    } else if num == 1 {
+                        panic!("Why would this ever happen");
+                    }
+                }
+            }
 
-        i += 1;
+            if opposite_corner != "" {
+                current_y += 1;
+                break;
+            }
+
+            previous_id = current_id;
+            current_id = next_id;
+            current_y += 1;
+        }
+
+        // Y corner traverse
+        // Start at x + 1, current_y
+        let mut current_x = x + 1;
+        previous_id = opposite_corner;
+        current_id = opposite_corner_next;
+        opposite_corner = String::new();
+        loop {
+            let current_light = light_map.get(&current_id).expect("Invalid ID");
+            let mut next_id = String::new();
+            for neighbor in current_light.neighbors.clone() {
+                if neighbor != previous_id {
+                    let num = num_neighbors(neighbor.clone(), &light_map);
+                    if num == 3 {
+                        // edge
+                        light_grid[current_x + 1][current_y] = neighbor.clone();
+                        next_id = neighbor.clone();
+                    } else if num == 2 {
+                        // corner
+                        light_grid[current_x + 1][current_y] = neighbor.clone();
+                        opposite_corner = neighbor.clone();
+                    } else if num == 1 {
+                        panic!("Why would this ever happen");
+                    }
+                }
+            }
+
+            if opposite_corner != "" {
+                break;
+            }
+
+            previous_id = current_id;
+            current_id = next_id;
+            current_x += 1;
+        }
+
+        // Have to calculate next x and y neighbors before this
+        corner = next_corner;
+        x_neighbor = next_x_neighbor;
+        y_neighbor = next_y_neighbor;
+        x += 1;
+        y += 1;
+
+        // Strip a layer before we go back
+        remove_layer(&mut light_map);
     }
+
+    // (x, y) should be the very center
+    for entry in light_map {
+        light_grid[x][y] = entry.0.clone();
+    }
+
+    // let mut row = vec![corner.clone(), row_neighbor.clone()];
+    // let mut next_row = vec![next_corner.clone()];
+    // let mut previous = corner.clone();
+    // let mut current = row_neighbor.clone();
+
+    //     let mut i = 0;
+    //     loop {
+    //         println!(
+    //             "Starting row: {:?}, next_row: {:?}, current: {:?}",
+    //             row, next_row, current
+    //         );
+    //         // Builds row and next_row
+    //         // Assumes corner, corner_neighbor and next_corner as in the row and next_row
+    //         // and Current is next to the corner
+    //         loop {
+    //             let light = light_map.get(&current.to_string()).expect("invalid id");
+    //             let mut opposite_corner_previous_option: Option<String> = None;
+    //             let mut opposite_corner_option: Option<String> = None;
+    //             for neighbor in light.neighbors.clone() {
+    //                 if neighbor == previous {
+    //                     continue;
+    //                 }
+    //
+    //                 let num = num_neighbors(neighbor.clone(), &light_map);
+    //
+    //                 // As we collect the grid, if we see 2, it's the opposite corner
+    //                 // We will do this last for any ordering isues
+    //                 if num == 2 {
+    //                     println!("Found opposite corner: {}", neighbor);
+    //                     opposite_corner_previous_option = Option::Some(light.id.clone());
+    //                     opposite_corner_option = Option::Some(neighbor.clone());
+    //                 }
+    //
+    //                 // As we collect, we see a 3, it's the same edge, add it then it becomes next
+    //                 if num == 3 {
+    //                     println!("Found edge: {}", neighbor);
+    //                     row.push(neighbor.clone());
+    //                     current = neighbor.clone();
+    //                 }
+    //
+    //                 // As we collect, we see a 4, it's the next row
+    //                 if num == 4 {
+    //                     println!("Found middle: {}", neighbor);
+    //                     next_row.push(neighbor.clone());
+    //                 }
+    //             }
+    //
+    //             previous = light.id.clone();
+    //
+    //             if opposite_corner_option.is_some() {
+    //                 let opposite_corner = opposite_corner_option.expect("Exists");
+    //                 let opposite_corner_previous = opposite_corner_previous_option.expect("Exists");
+    //                 row.push(opposite_corner.clone());
+    //
+    //                 // Importantly, we need to fetch the other neighbor to fill up the "next_row"
+    //                 let opposite_corner_light = light_map
+    //                     .get(&opposite_corner)
+    //                     .expect("opposite corner does not exist");
+    //                 for corner_neighbor in opposite_corner_light.neighbors.clone() {
+    //                     if corner_neighbor != opposite_corner_previous {
+    //                         next_row.push(corner_neighbor.clone());
+    //                     }
+    //                 }
+    //
+    //                 break;
+    //             }
+    //         }
+    //
+    //         light_grid.push(row.clone());
+    //
+    //         println!("Normal remove row");
+    //         remove_row(row, &mut light_map);
+    //
+    //         // New corner
+    //         current = next_row[0].clone();
+    //         let current_neighbor = next_row[1].clone();
+    //         let corner_light = light_map.get(&current).expect("Next corner invalid id");
+    //         let mut next_row_current: Option<String> = Option::None;
+    //         for neighbor in corner_light.neighbors.clone() {
+    //             if neighbor != current_neighbor {
+    //                 next_row_current = Option::Some(neighbor);
+    //             }
+    //         }
+    //
+    //         // This means we're at the second to last row.
+    //         println!(
+    //             "Checking second to last row status for {}",
+    //             next_row_current.clone().expect("exists")
+    //         );
+    //         if i == (n - 3) {
+    //             println!("Starting last row!");
+    //             light_grid.push(next_row.clone());
+    //             remove_row(next_row, &mut light_map);
+    //
+    //             // Then simply traverse the last row
+    //             let mut last_row: Vec<String> = vec![];
+    //             let mut current: Option<String> = next_row_current;
+    //             let mut previous: Option<String> = None;
+    //             while current.is_some() {
+    //                 last_row.push(current.clone().expect("Exists"));
+    //                 println!("Pushing {}", current.clone().expect("Existsin"));
+    //
+    //                 let light = light_map
+    //                     .get(&current.clone().expect("Exists"))
+    //                     .expect("Should exist");
+    //                 let mut next: Option<String> = Option::None;
+    //                 for neighbor in light.neighbors.clone() {
+    //                     if previous.is_none() || neighbor != previous.clone().expect("Current exists") {
+    //                         next = Option::Some(neighbor);
+    //                     }
+    //                 }
+    //
+    //                 previous = current;
+    //                 current = next;
+    //             }
+    //
+    //             light_grid.push(last_row);
+    //             break;
+    //         }
+    //
+    //         // Otherwise construct row and next_row
+    //         row = vec![current.clone(), current_neighbor.clone()];
+    //         next_row = vec![next_row_current.expect("next row exists")];
+    //         current = current_neighbor;
+    //
+    //         i += 1;
+    // }
 
     println!("{:?}", light_grid);
 
