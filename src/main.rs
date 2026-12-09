@@ -65,14 +65,16 @@ fn remove_instruction(
     //         inst_opt = Option::Some(inst);
     //     }
     // };
+    println!("Removing {:?}", instruction_id);
     for location in instruction_map
         .get(&instruction_id)
         .expect("Couldn't find instruction")
     {
+        println!("Found related location: {}", location);
         location_map.entry(location.to_string()).and_modify(|e| {
             *e = e
                 .iter()
-                .filter(|c| c.0 == instruction_id)
+                .filter(|c| c.0 != instruction_id)
                 .filter_map(|v| Option::Some(v.clone()))
                 .collect();
         });
@@ -188,14 +190,16 @@ fn main() {
         location_map: &mut HashMap<String, Vec<Instruction>>,
         instruction_map: &mut HashMap<String, Vec<String>>,
     ) -> (i32, i32) {
+        println!("{}: Searching", current);
         let instructions = location_map.get(&current).expect("Exists");
         let instruction = instructions[0].clone();
+        println!("{}: Found instruction {:?}", current, instruction);
         remove_instruction(instruction.0.clone(), location_map, instruction_map);
 
         if (instruction.2 == "" && instruction.3 == "") {
             println!("{}: At {:?}", current, instruction.1);
             return instruction.1;
-        } else if (instruction.2 == "") {
+        } else if (instruction.3 == "") {
             println!("Evaluating: {} (ADD)", current);
 
             let coordinate =
