@@ -28,13 +28,70 @@ fn negative_coords(coords: (i32, i32)) -> (i32, i32) {
     return (coords.0 * -1, coords.1 * -1);
 }
 
+// instruction_id, coords, id1, id2
+type Instruction = (String, (i32, i32), String, String);
+
+fn add_instruction(
+    location: String,
+    instruction: Instruction,
+    location_map: &mut HashMap<String, Vec<Instruction>>,
+    instruction_map: &mut HashMap<String, Vec<String>>,
+) {
+    if !instruction_map.contains_key(&instruction.0) {
+        instruction_map.insert(instruction.0.clone(), vec![]);
+    }
+
+    instruction_map
+        .entry(instruction.0.clone())
+        .and_modify(|e| e.push(location.clone()));
+
+    if !location_map.contains_key(&location) {
+        location_map.insert(location.clone(), vec![]);
+    }
+
+    location_map
+        .entry(location.clone())
+        .and_modify(|e| e.push(instruction));
+}
+
+fn remove_instruction(
+    instruction_id: String,
+    location_map: &mut HashMap<String, Vec<Instruction>>,
+    instruction_map: &mut HashMap<String, Vec<String>>,
+) {
+    // let mut inst_opt: Option<&Instruction> = None;
+    // for inst in location_map.get(&location).expect("loc exists") {
+    //     if inst.0 == instruction_id {
+    //         inst_opt = Option::Some(inst);
+    //     }
+    // };
+    for location in instruction_map
+        .get(&instruction_id)
+        .expect("Couldn't find instruction")
+    {
+        location_map.entry(location.to_string()).and_modify(|e| {
+            *e = e
+                .iter()
+                .filter(|c| c.0 == instruction_id)
+                .filter_map(|v| Option::Some(v.clone()))
+                .collect();
+        });
+    }
+
+    instruction_map.remove(&instruction_id);
+}
+
 fn main() {
     let file_path = "./src/day7/input.txt";
     let mut program = fs::read_to_string(file_path).expect("Should have read file");
     // remove \n lol
     program.pop();
     let instructions = program.split("\n");
-    let mut instruction_map: HashMap<String, ((i32, i32), String, String)> = HashMap::new();
+    // location -> [(instruction_id, (coords), id1, id2)]
+    let mut location_map: HashMap<String, Vec<Instruction>> = HashMap::new();
+    // instruction_id -> [locations using instruction]
+    let mut instruction_map: HashMap<String, Vec<String>> = HashMap::new();
+    // The idea here is once you use a instruction (even if backwards) remove all derived instructions
     for instruction in instructions {
         let parts: Vec<&str> = instruction.split(" ").collect();
         let location = parts[0].to_string();
@@ -43,43 +100,108 @@ fn main() {
         }
         if parts[2] == "at" {
             let coords = parse_coordinates(parts[3].to_string());
-            instruction_map.insert(location, (coords, String::new(), String::new()));
-        } else if parts[2] == "between" {
-            instruction_map.insert(
-                location,
-                ((0, 0), parts[3].to_string(), parts[5].to_string()),
+            let instruct = (
+                instruction.to_string(),
+                coords,
+                String::new(),
+                String::new(),
             );
+            add_instruction(location, instruct, &mut location_map, &mut instruction_map);
+            // location_map.insert(location, (coords, String::new(), String::new()));
+        } else if parts[2] == "between" {
+            let c1 = parts[3].to_string();
+            let c2 = parts[5].to_string();
+            let instruct = (
+                instruction.to_string(),
+                (0, 0),
+                parts[3].to_string(),
+                parts[5].to_string(),
+            );
+            add_instruction(
+                location.clone(),
+                instruct,
+                &mut location_map,
+                &mut instruction_map,
+            );
+            // location_map.insert(
+            //     location.clone(),
+            //     ((0, 0), parts[3].to_string(), parts[5].to_string()),
+            // );
+
+            let c1_inst = (
+                instruction.to_string(),
+                (1, 1),
+                location.to_string(),
+                c2.clone(),
+            );
+            add_instruction(c1.clone(), c1_inst, &mut location_map, &mut instruction_map);
+
+            let c2_inst = (
+                instruction.to_string(),
+                (1, 1),
+                location.to_string(),
+                c1.clone(),
+            );
+            add_instruction(c2.clone(), c2_inst, &mut location_map, &mut instruction_map);
         } else {
             // parts[2] should be a coordinate then
             let coords = parse_coordinates(parts[2].to_string());
-            let other = parts[4].to_string();
-            instruction_map.insert(
-                location.clone(),
-                (coords.clone(), parts[4].to_string(), String::new()),
+            let inst = (
+                instruction.to_string(),
+                coords.clone(),
+                parts[4].to_string(),
+                String::new(),
             );
+            add_instruction(
+                location.clone(),
+                inst,
+                &mut location_map,
+                &mut instruction_map,
+            );
+            // location_map.insert(
+            //     location.clone(),
+            //     (coords.clone(), parts[4].to_string(), String::new()),
+            // );
 
-            if !instruction_map.contains_key(&other) {
-                instruction_map.insert(
-                    other,
-                    (negative_coords(coords), location.clone(), String::new()),
-                );
-            }
+            let other = parts[4].to_string();
+            let other_inst = (
+                instruction.to_string(),
+                negative_coords(coords),
+                location.clone(),
+                String::new(),
+            );
+            add_instruction(
+                other.clone(),
+                other_inst,
+                &mut location_map,
+                &mut instruction_map,
+            );
+            // location_map.insert(
+            //     other,
+            //     (negative_coords(coords), location.clone(), String::new()),
+            // );
         }
     }
 
     fn solve_instruction(
         current: String,
-        instruction_map: &HashMap<String, ((i32, i32), String, String)>,
+        location_map: &mut HashMap<String, Vec<Instruction>>,
+        instruction_map: &mut HashMap<String, Vec<String>>,
     ) -> (i32, i32) {
-        println!("Evaluating: {}", current);
-        let instruction = instruction_map.get(&current).expect("Exists");
-        if (instruction.1 == "" && instruction.2 == "") {
-            println!("{}: At {:?}", current, instruction.0);
-            return instruction.0;
-        } else if (instruction.2 == "") {
-            let coordinate = solve_instruction(instruction.1.clone(), instruction_map);
+        let instructions = location_map.get(&current).expect("Exists");
+        let instruction = instructions[0].clone();
+        remove_instruction(instruction.0.clone(), location_map, instruction_map);
 
-            let add = instruction.0;
+        if (instruction.2 == "" && instruction.3 == "") {
+            println!("{}: At {:?}", current, instruction.1);
+            return instruction.1;
+        } else if (instruction.2 == "") {
+            println!("Evaluating: {} (ADD)", current);
+
+            let coordinate =
+                solve_instruction(instruction.2.clone(), location_map, instruction_map);
+
+            let add = instruction.1;
 
             let new_coordinate = (add.0 + coordinate.0, add.1 + coordinate.1);
 
@@ -90,20 +212,40 @@ fn main() {
 
             return new_coordinate;
         } else {
-            let c1 = solve_instruction(instruction.1.clone(), instruction_map);
-            let c2 = solve_instruction(instruction.2.clone(), instruction_map);
-            let halfway = ((c1.0 + c2.0) / 2, (c1.1 + c2.1) / 2);
+            if instruction.1.clone() == (0, 0) {
+                println!("Evaluating: {} (HALFWAY)", current);
+                let c1 = solve_instruction(instruction.2.clone(), location_map, instruction_map);
+                let c2 = solve_instruction(instruction.3.clone(), location_map, instruction_map);
+                let halfway = ((c1.0 + c2.0) / 2, (c1.1 + c2.1) / 2);
 
-            println!(
-                "{}: Halfway between {:?} and {:?} = {:?}",
-                current, c1, c2, halfway
-            );
+                println!(
+                    "{}: Halfway between {:?} and {:?} = {:?}",
+                    current, c1, c2, halfway
+                );
 
-            return halfway;
+                return halfway;
+            } else {
+                println!("Evaluating: {} (CONTINUE)", current);
+                let halfway =
+                    solve_instruction(instruction.2.clone(), location_map, instruction_map);
+                let endpoint =
+                    solve_instruction(instruction.3.clone(), location_map, instruction_map);
+
+                let cont = (2 * halfway.0 - endpoint.0, 2 * halfway.1 - endpoint.1);
+                println!(
+                    "{}: Continue point. endpoint is {:?} halfway is {:?} = {:?}",
+                    current, endpoint, halfway, cont
+                );
+
+                return cont;
+            }
         }
     }
 
-    println!("{:?}", instruction_map.get("X"));
+    println!("{:?}", location_map.get("X"));
 
-    println!("{:?}", solve_instruction("X".to_string(), &instruction_map));
+    println!(
+        "{:?}",
+        solve_instruction("X".to_string(), &mut location_map, &mut instruction_map)
+    );
 }
