@@ -28,8 +28,8 @@ fn negative_coords(coords: (i32, i32)) -> (i32, i32) {
     return (coords.0 * -1, coords.1 * -1);
 }
 
-// instruction_id, coords, id1, id2
-type Instruction = (String, (i32, i32), String, String);
+// instruction_id, coords, id1, id2, # USES it has
+type Instruction = (String, (i32, i32), String, String, usize);
 
 fn add_instruction(
     location: String,
@@ -54,6 +54,27 @@ fn add_instruction(
         .and_modify(|e| e.push(instruction));
 }
 
+fn find_instruction(
+    location: String,
+    location_map: &mut HashMap<String, Vec<Instruction>>,
+    instruction_map: &mut HashMap<String, Vec<String>>,
+) -> Instruction {
+    println!("{}: Searching", location);
+    let instructions = location_map.get(&location).expect("Exists");
+    let mut instruction = Option::None;
+    for inst in instructions {
+        // use up 1 use expressions first
+        instruction = Option::Some(inst.clone());
+        if inst.4 == 1 {
+            break;
+        }
+    }
+    let inst = instruction.expect("Panicked at finding instruction");
+    println!("{}: Found instruction {:?}", location, inst);
+    remove_instruction(inst.0.clone(), location_map, instruction_map);
+    return inst;
+}
+
 fn remove_instruction(
     instruction_id: String,
     location_map: &mut HashMap<String, Vec<Instruction>>,
@@ -72,15 +93,27 @@ fn remove_instruction(
     {
         println!("Found related location: {}", location);
         location_map.entry(location.to_string()).and_modify(|e| {
-            *e = e
-                .iter()
-                .filter(|c| c.0 != instruction_id)
-                .filter_map(|v| Option::Some(v.clone()))
-                .collect();
+            let mut new_e = vec![];
+            for i in e.clone() {
+                let mut new_i = i.clone();
+                if instruction_id == new_i.0 {
+                    // i.4 is now
+                    if new_i.4 == 1 {
+                        // remove
+                        continue;
+                    }
+
+                    new_i.4 -= 1;
+                }
+
+                new_e.push(new_i);
+            }
+
+            *e = new_e;
         });
     }
 
-    instruction_map.remove(&instruction_id);
+    // instruction_map.remove(&instruction_id);
 }
 
 fn main() {
@@ -107,6 +140,7 @@ fn main() {
                 coords,
                 String::new(),
                 String::new(),
+                1,
             );
             add_instruction(location, instruct, &mut location_map, &mut instruction_map);
             // location_map.insert(location, (coords, String::new(), String::new()));
@@ -118,6 +152,7 @@ fn main() {
                 (0, 0),
                 parts[3].to_string(),
                 parts[5].to_string(),
+                2,
             );
             add_instruction(
                 location.clone(),
@@ -135,6 +170,7 @@ fn main() {
                 (1, 1),
                 location.to_string(),
                 c2.clone(),
+                2,
             );
             add_instruction(c1.clone(), c1_inst, &mut location_map, &mut instruction_map);
 
@@ -143,6 +179,7 @@ fn main() {
                 (1, 1),
                 location.to_string(),
                 c1.clone(),
+                2,
             );
             add_instruction(c2.clone(), c2_inst, &mut location_map, &mut instruction_map);
         } else {
@@ -153,6 +190,7 @@ fn main() {
                 coords.clone(),
                 parts[4].to_string(),
                 String::new(),
+                1,
             );
             add_instruction(
                 location.clone(),
@@ -171,6 +209,7 @@ fn main() {
                 negative_coords(coords),
                 location.clone(),
                 String::new(),
+                1,
             );
             add_instruction(
                 other.clone(),
@@ -190,12 +229,7 @@ fn main() {
         location_map: &mut HashMap<String, Vec<Instruction>>,
         instruction_map: &mut HashMap<String, Vec<String>>,
     ) -> (i32, i32) {
-        println!("{}: Searching", current);
-        let instructions = location_map.get(&current).expect("Exists");
-        let instruction = instructions[0].clone();
-        println!("{}: Found instruction {:?}", current, instruction);
-        remove_instruction(instruction.0.clone(), location_map, instruction_map);
-
+        let instruction = find_instruction(current.clone(), location_map, instruction_map);
         if (instruction.2 == "" && instruction.3 == "") {
             println!("{}: At {:?}", current, instruction.1);
             return instruction.1;
