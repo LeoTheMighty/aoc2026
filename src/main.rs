@@ -382,7 +382,7 @@ fn get_printing_time(c: char, pos: Pos) -> i32 {
 }
 
 fn main() {
-    let file_path = "./src/day9/input.txt";
+    let file_path = "./src/day9/input.test.txt";
     let mut program = fs::read_to_string(file_path).expect("Should have read file");
     // remove \n lol
     program.pop();
@@ -428,7 +428,7 @@ fn main() {
         }
     }
 
-    println!("Undecided spots = {:?}", undecided_spots.len());
+    // println!("Undecided spots = {:?}", undecided_spots.len());
 
     // stop when the board is complete
     // Return Option::None if impossible from board
@@ -466,7 +466,126 @@ fn main() {
         return Option::None;
     }
 
-    mainboard = complete_circuit(undecided_spots, mainboard).expect("it exists");
+    // mainboard = complete_circuit(undecided_spots, mainboard).expect("it exists");
+    //
+    // New strategy, walk the board
+    fn complete_circuit_walk(
+        mut current: Pos,
+        mut previous: Pos,
+        visited: HashSet<Pos>,
+        board: Board,
+    ) -> Option<Board> {
+        let mut new_visited = visited.clone();
+        while !new_visited.contains(&current) {
+            // Is complete from before
+            let mut trace = get_trace(current, &board);
+            if trace == '#' {
+                panic!("Something went wrong with the walk");
+            } else if trace == '.' {
+                // Don't put in the visited just yet
+                // Recurse multiple on the possibilities
+                let traces = get_possible_traces(current, &board);
+                for trace in traces {
+                    let mut new_board = clone_board(board.clone());
+                    new_board[current.1 as usize][current.0 as usize] = trace;
+
+                    let result =
+                        complete_circuit_walk(current, previous, new_visited.clone(), new_board);
+                    // If complete, bring it all the way up, else forget it.
+                    if result.is_some() {
+                        return result;
+                    }
+                }
+
+                return Option::None;
+            } else if trace != '.' {
+                // Just a regular walk segment
+                new_visited.insert(current);
+
+                let was_left = previous == left(current);
+                let was_up = previous == up(current);
+                let was_down = previous == down(current);
+                let was_right = previous == right(current);
+                let mut next = (-1, -1);
+                if trace == '|' {
+                    if was_down {
+                        next = up(current);
+                    } else if was_up {
+                        next = down(current);
+                    } else {
+                        panic!("invalid board");
+                    }
+                }
+                if trace == '-' {
+                    if was_left {
+                        next = right(current);
+                    } else if was_right {
+                        next = left(current);
+                    } else {
+                        panic!("invalid board");
+                    }
+                }
+                if trace == 'F' {
+                    if was_down {
+                        next = right(current);
+                    } else if was_right {
+                        next = down(current);
+                    } else {
+                        panic!("invalid board");
+                    }
+                }
+                if trace == '7' {
+                    if was_down {
+                        next = left(current);
+                    } else if was_left {
+                        next = down(current);
+                    } else {
+                        panic!("invalid board");
+                    }
+                }
+                if trace == 'L' {
+                    if was_up {
+                        next = right(current);
+                    } else if was_right {
+                        next = up(current);
+                    } else {
+                        panic!("invalid board");
+                    }
+                }
+                if trace == 'J' {
+                    if was_up {
+                        next = left(current);
+                    } else if was_left {
+                        next = up(current);
+                    } else {
+                        panic!("invalid board");
+                    }
+                }
+                if next == (-1, -1) {
+                    panic!("Invalid board");
+                }
+
+                previous = current;
+                current = next;
+            } else {
+                panic!("SOmething went REALLY wrong with the walk");
+            }
+        }
+
+        if current == (0, 0)
+            && board_total_traces(&board) == visited.len()
+            && board_is_complete(&board)
+        {
+            return Option::Some(board);
+        }
+
+        return Option::None;
+    }
+
+    let mut visited: HashSet<Pos> = HashSet::new();
+    visited.insert((0, 0));
+    mainboard =
+        complete_circuit_walk((1, 0), (0, 0), visited, mainboard).expect("Mainboard finished");
 
     print_board(&mainboard);
 
