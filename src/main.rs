@@ -382,7 +382,7 @@ fn get_printing_time(c: char, pos: Pos) -> i32 {
 }
 
 fn main() {
-    let file_path = "./src/day9/input.test.txt";
+    let file_path = "./src/day9/input.txt";
     let mut program = fs::read_to_string(file_path).expect("Should have read file");
     // remove \n lol
     program.pop();
@@ -478,16 +478,16 @@ fn main() {
         let mut new_visited = visited.clone();
         while !new_visited.contains(&current) {
             // Is complete from before
-            let mut trace = get_trace(current, &board);
+            let trace = get_trace(current, &board);
             if trace == '#' {
                 panic!("Something went wrong with the walk");
             } else if trace == '.' {
                 // Don't put in the visited just yet
                 // Recurse multiple on the possibilities
-                let traces = get_possible_traces(current, &board);
-                for trace in traces {
+                let ts = get_possible_traces(current, &board);
+                for t in ts {
                     let mut new_board = clone_board(board.clone());
-                    new_board[current.1 as usize][current.0 as usize] = trace;
+                    new_board[current.1 as usize][current.0 as usize] = t;
 
                     let result =
                         complete_circuit_walk(current, previous, new_visited.clone(), new_board);
@@ -573,7 +573,7 @@ fn main() {
         }
 
         if current == (0, 0)
-            && board_total_traces(&board) == visited.len()
+            && board_total_traces(&board) == new_visited.len()
             && board_is_complete(&board)
         {
             return Option::Some(board);
