@@ -382,7 +382,7 @@ fn get_printing_time(c: char, pos: Pos) -> i32 {
 }
 
 fn main() {
-    let file_path = "./src/day9/input.txt";
+    let file_path = "./src/day9/input.test.txt";
     let mut program = fs::read_to_string(file_path).expect("Should have read file");
     // remove \n lol
     program.pop();
@@ -466,16 +466,40 @@ fn main() {
         return Option::None;
     }
 
+    fn side_currents(
+        front_current: Pos,
+        front_previous: Pos,
+        back_current: Pos,
+        back_previous: Pos,
+        front_side: bool,
+    ) -> (Pos, Pos) {
+        if front_side {
+            return (front_current, front_previous);
+        } else {
+            return (back_current, back_previous);
+        }
+    }
+
     // mainboard = complete_circuit(undecided_spots, mainboard).expect("it exists");
     //
     // New strategy, walk the board
     fn complete_circuit_walk(
-        mut current: Pos,
-        mut previous: Pos,
+        mut front_current: Pos,
+        mut front_previous: Pos,
+        mut back_current: Pos,
+        mut back_previous: Pos,
         visited: HashSet<Pos>,
         board: Board,
     ) -> Option<Board> {
         let mut new_visited = visited.clone();
+        let mut front_side = true;
+        let (mut current, mut previous) = side_currents(
+            front_current,
+            front_previous,
+            back_current,
+            back_previous,
+            front_side,
+        );
         while !new_visited.contains(&current) {
             // Is complete from before
             let trace = get_trace(current, &board);
@@ -489,8 +513,14 @@ fn main() {
                     let mut new_board = clone_board(board.clone());
                     new_board[current.1 as usize][current.0 as usize] = t;
 
-                    let result =
-                        complete_circuit_walk(current, previous, new_visited.clone(), new_board);
+                    let result = complete_circuit_walk(
+                        front_current,
+                        front_previous,
+                        back_current,
+                        back_previous,
+                        new_visited.clone(),
+                        new_board,
+                    );
                     // If complete, bring it all the way up, else forget it.
                     if result.is_some() {
                         return result;
@@ -565,17 +595,28 @@ fn main() {
                     panic!("Invalid board");
                 }
 
-                previous = current;
-                current = next;
+                // Flip the direction
+                if front_side {
+                    front_previous = front_current;
+                    front_current = next;
+
+                    current = back_current;
+                    previous = back_previous;
+                    front_side = false;
+                } else {
+                    back_previous = back_current;
+                    back_current = next;
+
+                    current = front_current;
+                    previous = front_previous;
+                    front_side = true;
+                }
             } else {
                 panic!("SOmething went REALLY wrong with the walk");
             }
         }
 
-        if current == (0, 0)
-            && board_total_traces(&board) == new_visited.len()
-            && board_is_complete(&board)
-        {
+        if board_total_traces(&board) == new_visited.len() && board_is_complete(&board) {
             return Option::Some(board);
         }
 
@@ -584,8 +625,10 @@ fn main() {
 
     let mut visited: HashSet<Pos> = HashSet::new();
     visited.insert((0, 0));
-    mainboard =
-        complete_circuit_walk((1, 0), (0, 0), visited, mainboard).expect("Mainboard finished");
+
+    // Start walking in both directions
+    mainboard = complete_circuit_walk((1, 0), (0, 0), (0, 1), (0, 0), visited, mainboard)
+        .expect("Mainboard finished");
 
     print_board(&mainboard);
 
