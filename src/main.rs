@@ -382,7 +382,7 @@ fn get_printing_time(c: char, pos: Pos) -> i32 {
 }
 
 fn main() {
-    let file_path = "./src/day9/input.test.txt";
+    let file_path = "./src/day9/input.txt";
     let mut program = fs::read_to_string(file_path).expect("Should have read file");
     // remove \n lol
     program.pop();
@@ -483,6 +483,7 @@ fn main() {
     // mainboard = complete_circuit(undecided_spots, mainboard).expect("it exists");
     //
     // New strategy, walk the board
+    // Probably need to do breadth first search to get the benefits of the double walk
     fn complete_circuit_walk(
         mut front_current: Pos,
         mut front_previous: Pos,
@@ -513,6 +514,8 @@ fn main() {
                     let mut new_board = clone_board(board.clone());
                     new_board[current.1 as usize][current.0 as usize] = t;
 
+                    // For BFS you shouldn't execute this immediately
+                    // but instead put it into a queue I guess
                     let result = complete_circuit_walk(
                         front_current,
                         front_previous,
